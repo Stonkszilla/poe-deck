@@ -451,6 +451,21 @@ static void report_font(struct renderer *r, int px)
 	       f->ascent + f->descent, f->ascent, f->descent);
 }
 
+/* GAMESCOPE_EXTERNAL_OVERLAY on our window. gamescope gives the external overlay slot to one
+ * window, and Steam's performance overlay (mangoapp) needs the same slot: with the atom at 1 on
+ * a hidden panel, the FPS counter is gone for the whole session. With the atom at 0 the
+ * slot goes back to mangoapp; gamescope rereads the atom on PropertyNotify, no remap is
+ * needed. Checked on a live Deck: docs/spikes/overlay-slot/README.md. Only a change is sent. */
+static void set_overlay(struct renderer *r, Atom overlay, int *on, int want)
+{
+	if (*on == want)
+		return;
+	uint32_t v = (uint32_t)want;
+	XChangeProperty(r->dpy, r->win, overlay, XA_CARDINAL, 32, PropModeReplace,
+	                (unsigned char *)&v, 1);
+	*on = want;
+}
+
 static double percentile(double *sorted, int n, double p)
 {
 	if (n <= 0)
@@ -544,6 +559,12 @@ int main(int argc, char **argv)
 	report_font(&r, 22);
 	fflush(stdout);
 
+	/* Nothing is on screen until the first frame with content, so the slot goes back to
+	 * mangoapp right away. Mapped with 1 first, then 0: the order checked on the Deck. */
+	int atom_on = 1;
+	set_overlay(&r, overlay, &atom_on, 0);
+	XSync(dpy, False);
+
 	struct frame next = { 0 }, shown = { 0 };
 	int has_frame = 0, stdin_open = 1, dirty = 0;
 	double *times = malloc(MAX_FRAMES * sizeof *times);
@@ -594,7 +615,13 @@ int main(int argc, char **argv)
 		 * the frame up to XSync, that is, what the Deck pays for. */
 		if (has_frame && (dirty || nframes == 0 || (hz > 0 && now_ms() >= next_draw))) {
 			double d0 = now_ms();
+			/* The atom follows the frame: 1 BEFORE content is drawn, 0 AFTER the empty
+			 * frame is drawn. The panel never shows content without the slot. */
+			if (shown.n)
+				set_overlay(&r, overlay, &atom_on, 1);
 			render(&r, &shown);
+			if (!shown.n)
+				set_overlay(&r, overlay, &atom_on, 0);
 			XSync(dpy, False);
 			dirty = 0;
 			if (nframes < MAX_FRAMES)

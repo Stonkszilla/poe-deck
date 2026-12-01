@@ -43,9 +43,9 @@ poe-deck does not:
   English item text;
 - other devices than the Steam Deck with SteamOS.
 
-Known issue: Steam's **performance overlay** (the FPS counter from the Quick
-Access Menu) does not work while poe-deck runs. Both use the same overlay layer
-in Game Mode.
+Steam's **performance overlay** (the FPS counter from the Quick Access Menu)
+and poe-deck share one overlay layer in Game Mode. The counter hides while a
+poe-deck panel is on screen and comes back when the panel hides.
 
 ## Install
 
